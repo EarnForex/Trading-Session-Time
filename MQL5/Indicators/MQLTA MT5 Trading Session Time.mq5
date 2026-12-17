@@ -1,5 +1,5 @@
 ﻿#property link          "https://www.earnforex.com/metatrader-indicators/trading-session-time/"
-#property version       "1.05"
+#property version       "1.06"
 
 #property copyright     "EarnForex.com - 2019-2026"
 #property description   "Trading Session Time Indicator"
@@ -580,17 +580,16 @@ void CheckNotifications()
     // Don't re-alert for the same bar.
     if (barTime <= LastNotificationTime) return;
 
-    // Check the day-of-week filter.
     MqlDateTime barStruct;
     TimeToStruct(barTime, barStruct);
-    if (!IsDayAllowed(barStruct.day_of_week)) return;
 
     // Compute today's session start time.
     string todayStartStr = (string)barStruct.year + "." + (string)barStruct.mon + "." + (string)barStruct.day + " " + (string)StartHour + ":" + (string)StartMinute;
     SessionStartToday = StringToTime(todayStartStr);
 
     // Session start: bar[0] is at or past the start, but bar[1] was before it.
-    if ((NotifyOnSessionStart) && (barTime >= SessionStartToday) && (prevBarTime < SessionStartToday))
+    // The day-of-week filter is applied to the day on which the session starts.
+    if ((NotifyOnSessionStart) && (IsDayAllowed(barStruct.day_of_week)) && (barTime >= SessionStartToday) && (prevBarTime < SessionStartToday))
     {
         string label = (SessionLabel != "") ? SessionLabel : IndicatorName;
         Notify(label + " session started");
@@ -602,10 +601,12 @@ void CheckNotifications()
     {
         string todayEndStr = (string)barStruct.year + "." + (string)barStruct.mon + "." + (string)barStruct.day + " " + (string)EndHour + ":" + (string)EndMinute;
         SessionEndToday = StringToTime(todayEndStr);
-        // Handle overnight sessions where end < start.
-        if (SessionEndToday <= SessionStartToday) SessionEndToday += PeriodSeconds(PERIOD_D1);
+        // An overnight session (end time earlier than start time) that ends today started yesterday,
+        // so the day-of-week filter is applied to yesterday. The end time itself is today's.
+        int sessionDay = barStruct.day_of_week;
+        if (SessionEndToday < SessionStartToday) sessionDay = (sessionDay + 6) % 7;
 
-        if ((barTime >= SessionEndToday) && (prevBarTime < SessionEndToday))
+        if ((IsDayAllowed(sessionDay)) && (barTime >= SessionEndToday) && (prevBarTime < SessionEndToday))
         {
             string label = (SessionLabel != "") ? SessionLabel : IndicatorName;
             Notify(label + " session ended");
